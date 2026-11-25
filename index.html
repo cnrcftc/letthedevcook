@@ -155,7 +155,10 @@ footer{border-top:1px solid var(--ln);padding:34px 0 calc(34px + env(safe-area-i
 <div class="toast" id="toast"></div>
 
 <script>
-/* ===== CONFIG: set these after deploying the Worker (see worker.js) ===== */
+/* ===== CONFIG: set these after deploying the key server (worker/worker.js, steps in worker/README.md) =====
+   api      = your Worker URL, e.g. https://multix-keys.<your-subdomain>.workers.dev
+   clientId = Google OAuth client id (type "Web application", origin https://cnrcftc.github.io)
+   While either is a placeholder the admin panel runs in preview mode (keys saved in this browser only). */
 var CFG={api:"https://multix-keys.YOURNAME.workers.dev",clientId:"YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"};
 var DEMO=/YOURNAME|YOUR_GOOGLE/.test(CFG.api+CFG.clientId);
 
@@ -287,6 +290,7 @@ function demoApi(path,opt){
   }
   localStorage.setItem("mx_demo_keys",JSON.stringify(db));return{created:made};
  }
+ if(path==="/keys/reset"){db.forEach(function(x){if(x.key===b.key)x.hwid=""});localStorage.setItem("mx_demo_keys",JSON.stringify(db));return{ok:true}}
  if(path==="/keys/revoke"){db.forEach(function(x){if(x.key===b.key)x.revoked=true});localStorage.setItem("mx_demo_keys",JSON.stringify(db));return{ok:true}}
  return{};
 }
@@ -301,7 +305,7 @@ async function loadKeys(){
    var st=k.revoked?'<span class="chip rv2">Revoked</span>':k.hwid?'<span class="chip ac">Bound</span>':'<span class="chip un">Unused</span>';
    var sub=(k.note?esc(k.note)+" · ":"")+new Date(k.created).toLocaleDateString()+(k.hwid?" · "+esc(k.hwid.slice(0,10))+"…":"");
    return'<div class="kr"><code>'+esc(k.key)+'</code><small>'+sub+'</small><div class="ac2">'+st+
-    '<button data-cp="'+esc(k.key)+'">Copy</button>'+(k.revoked?"":'<button class="dn" data-rv="'+esc(k.key)+'">Revoke</button>')+'</div></div>';
+    '<button data-cp="'+esc(k.key)+'">Copy</button>'+(k.hwid&&!k.revoked?'<button data-rs="'+esc(k.key)+'" title="Let this key be activated on a different PC">Reset PC</button>':"")+(k.revoked?"":'<button class="dn" data-rv="'+esc(k.key)+'">Revoke</button>')+'</div></div>';
   }).join("");
  }catch(e){$("#kl").innerHTML='<div class="em">'+esc(e.message)+'</div>'}
 }
@@ -316,8 +320,9 @@ $("#gb").onclick=async function(){
  }catch(e){toast(e.message)}finally{b.disabled=false}
 };
 $("#kl").onclick=async function(e){
- var c=e.target.dataset.cp,v=e.target.dataset.rv;
+ var c=e.target.dataset.cp,v=e.target.dataset.rv,rs=e.target.dataset.rs;
  if(c){navigator.clipboard.writeText(c);toast("Key copied")}
+ if(rs&&confirm("Unbind "+rs+" from its PC? The next PC that activates it will own it.")){try{await api("/keys/reset",{method:"POST",body:JSON.stringify({key:rs})});toast("Key unbound");loadKeys()}catch(err){toast(err.message)}}
  if(v&&confirm("Revoke "+v+"?")){try{await api("/keys/revoke",{method:"POST",body:JSON.stringify({key:v})});toast("Key revoked");loadKeys()}catch(err){toast(err.message)}}
 };
 
